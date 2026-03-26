@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 소방지휘보좌</title>
+<style>
+:root {
+  --bg: #080c14;
+  --sidebar: #0c1120;
+  --surface: #111827;
+  --elevated: #1a2236;
+  --border: #1e2a3e;
+  --border-light: #2a3a52;
+  --text: #e8edf5;
+  --muted: #7b8ba2;
+  --cyan: #22d3ee;
+  --cyan-dim: rgba(34,211,238,.10);
+  --red: #ef4444;
+  --red-dim: rgba(239,68,68,.12);
+  --amber: #f59e0b;
+  --amber-dim: rgba(245,158,11,.10);
+  --green: #22c55e;
+  --green-dim: rgba(34,197,94,.10);
+  --blue: #3b82f6;
+  --blue-dim: rgba(59,130,246,.10);
+  --purple: #a855f7;
+  --purple-dim: rgba(168,85,247,.10);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:"Apple SD Gothic Neo","Malgun Gothic",-apple-system,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+
+/* ── Layout ─────────────────────── */
+.layout{display:flex;height:100vh}
+
+/* ── Sidebar ────────────────────── */
+.sidebar{width:220px;background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+.sidebar-brand{padding:1.2rem 1rem .8rem;border-bottom:1px solid var(--border)}
+.sidebar-brand h1{font-size:.85rem;font-weight:800;color:var(--text);letter-spacing:-.01em;line-height:1.3}
+.sidebar-brand .sub{font-size:.6rem;color:var(--red);margin-top:.15rem;font-weight:700;letter-spacing:.03em}
+.sidebar-brand p{font-size:.58rem;color:var(--muted);margin-top:.15rem}
+.sidebar-nav{flex:1;padding:.6rem .5rem;display:flex;flex-direction:column;gap:.15rem}
+.nav-item{display:flex;align-items:center;gap:.6rem;padding:.6rem .7rem;border-radius:8px;font-size:.76rem;color:var(--muted);cursor:pointer;transition:all .15s;border:1px solid transparent}
+.nav-item:hover{color:var(--text);background:rgba(255,255,255,.03)}
+.nav-item.active{color:var(--cyan);background:var(--cyan-dim);border-color:rgba(34,211,238,.15)}
+.nav-item .icon{width:18px;text-align:center;font-size:.82rem;flex-shrink:0}
+.nav-item .nav-badge{margin-left:auto;font-size:.55rem;padding:.1rem .35rem;border-radius:4px;font-weight:700}
+.sidebar-footer{padding:.8rem 1rem;border-top:1px solid var(--border);font-size:.6rem;color:var(--muted)}
+.sidebar-footer .status{display:flex;align-items:center;gap:.35rem;margin-bottom:.3rem}
+.sidebar-footer .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0}
+.sidebar-footer .dot.off{background:var(--red)}
+
+/* ── Main ───────────────────────── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Top Bar ────────────────────── */
+.topbar{display:flex;align-items:center;gap:.7rem;padding:.5rem 1.2rem;border-bottom:1px solid var(--border);background:var(--sidebar);flex-wrap:wrap}
+.topbar-title{font-size:.85rem;font-weight:700;margin-right:auto}
+.topbar-badge{font-size:.58rem;padding:.15rem .45rem;border-radius:5px;font-weight:700;letter-spacing:.03em}
+.badge-llm{border:1px solid var(--green);color:var(--green);background:var(--green-dim)}
+.badge-ml{border:1px solid var(--cyan);color:var(--cyan);background:var(--cyan-dim)}
+.badge-api{border:1px solid var(--amber);color:var(--amber);background:var(--amber-dim)}
+.badge-sop{border:1px solid var(--purple);color:var(--purple);background:var(--purple-dim)}
+.topbar-clock{font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* ── Content ────────────────────── */
+.content{flex:1;overflow-y:auto;padding:1rem 1.2rem 2rem}
+
+/* ── Panel toggle ───────────────── */
+.panel{display:none}
+.panel.active{display:block}
+
+/* ── Cards ──────────────────────── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:.8rem}
+.card-head{padding:.55rem .85rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:.5rem}
+.card-head h3{font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:800}
+.card-head .badge{font-size:.55rem;padding:.1rem .35rem;border-radius:4px;font-weight:700}
+.card-body{padding:.8rem .85rem}
+
+/* ── Grid layouts ───────────────── */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem}
+.grid-4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:.6rem}
+@media(max-width:900px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}}
+
+/* ── Input Section ──────────────── */
+.input-section{margin-bottom:.6rem}
+.input-section label{display:block;font-size:.68rem;color:var(--muted);margin-bottom:.35rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.input-section textarea{width:100%;min-height:72px;resize:vertical;background:var(--elevated);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .7rem;font-size:.82rem;line-height:1.5;font-family:inherit}
+.input-section textarea:focus{outline:none;border-color:var(--cyan)}
+.input-section textarea::placeholder{color:rgba(123,139,162,.5)}
+.input-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.input-row input{width:100%;background:var(--elevated);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.45rem .7rem;font-size:.82rem;font-family:inherit}
+.input-row input:focus{outline:none;border-color:var(--cyan)}
+.input-row input::placeholder{color:rgba(123,139,162,.5)}
+.input-actions{display:flex;align-items:center;gap:.5rem;margin-top:.5rem;flex-wrap:wrap}
+
+/* ── Buttons ────────────────────── */
+.btn{appearance:none;border:none;border-radius:8px;padding:.45rem .9rem;font-size:.76rem;font-weight:700;cursor:pointer;transition:all .15s;font-family:inherit}
+.btn-primary{background:linear-gradient(135deg,rgba(34,211,238,.2),rgba(34,211,238,.08));border:1px solid rgba(34,211,238,.3);color:#d5f5ff}
+.btn-primary:hover{background:linear-gradient(135deg,rgba(34,211,238,.3),rgba(34,211,238,.15))}
+.btn-primary:disabled{opacity:.4;cursor:default}
+.btn-red{background:linear-gradient(135deg,rgba(239,68,68,.2),rgba(239,68,68,.08));border:1px solid rgba(239,68,68,.3);color:#fecaca}
+.btn-red:hover{background:linear-gradient(135deg,rgba(239,68,68,.3),rgba(239,68,68,.15))}
+.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted);font-size:.68rem;padding:.3rem .5rem;border-radius:6px}
+.btn-ghost:hover{border-color:var(--muted);color:var(--text)}
+.examples{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}
+.examples span{font-size:.62rem;color:var(--muted);margin-right:.1rem}
+
+/* ── Loader ─────────────────────── */
+.loader{display:none;align-items:center;justify-content:center;gap:.6rem;padding:2rem;margin:.5rem 0}
+.loader.active{display:flex}
+.spinner{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--cyan);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader span{font-size:.8rem;color:var(--muted)}
+
+/* ── Stage Hero ─────────────────── */
+.stage-hero{display:flex;align-items:center;gap:1rem}
+.stage-number{width:52px;height:52px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:900;color:#fff;flex-shrink:0}
+.s1{background:linear-gradient(135deg,#166534,#22c55e)}
+.s2{background:linear-gradient(135deg,#854d0e,#f59e0b)}
+.s3{background:linear-gradient(135deg,#9a3412,#f97316)}
+.s4{background:linear-gradient(135deg,#991b1b,#ef4444)}
+.s5{background:linear-gradient(135deg,#7f1d1d,#dc2626);animation:pulse-danger 1.2s ease-in-out infinite}
+@keyframes pulse-danger{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.4)}50%{box-shadow:0 0 0 10px rgba(220,38,38,0)}}
+.stage-meta h2{font-size:.95rem;font-weight:800;margin-bottom:.1rem}
+.stage-meta p{font-size:.76rem;color:var(--muted);line-height:1.4}
+.source-tag{display:inline-block;font-size:.55rem;padding:.1rem .35rem;border-radius:4px;font-weight:700;margin-left:.3rem;vertical-align:middle}
+.source-tag.llm{border:1px solid var(--green);color:var(--green);background:var(--green-dim)}
+.source-tag.rule{border:1px solid var(--amber);color:var(--amber);background:var(--amber-dim)}
+.source-tag.fail{border:1px solid var(--red);color:var(--red);background:var(--red-dim)}
+
+/* ── Gauge ──────────────────────── */
+.gauge{margin-top:.6rem}
+.gauge-bar{height:5px;border-radius:99px;background:var(--elevated);overflow:hidden}
+.gauge-fill{height:100%;border-radius:99px;transition:width .5s ease}
+.gauge-labels{display:flex;justify-content:space-between;font-size:.58rem;color:var(--muted);margin-top:.2rem}
+
+/* ── Detail items ───────────────── */
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+@media(max-width:600px){.detail-grid{grid-template-columns:1fr}}
+.detail-item{padding:.45rem .55rem;border-radius:6px;background:var(--elevated);border:1px solid rgba(30,42,62,.6)}
+.detail-item dt{font-size:.58rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.1rem;font-weight:700}
+.detail-item dd{font-size:.8rem;line-height:1.3}
+
+/* ── Action chips ───────────────── */
+.action-list{display:grid;gap:.3rem}
+.action-chip{padding:.4rem .55rem;border-radius:6px;border:1px solid rgba(30,42,62,.6);background:var(--elevated);font-size:.76rem;line-height:1.35;display:flex;align-items:flex-start;gap:.4rem}
+.action-chip .chip-num{flex-shrink:0;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.58rem;font-weight:800;color:#fff}
+.cn1{background:var(--red)}.cn2{background:var(--amber)}.cn3{background:var(--blue)}.cn4{background:var(--green)}.cn5{background:var(--purple)}
+
+/* ── SOP Pills ──────────────────── */
+.sop-pills{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.4rem}
+.sop-pill{font-size:.6rem;padding:.12rem .35rem;border-radius:5px;border:1px solid rgba(34,211,238,.25);background:var(--cyan-dim);color:#a5f3fc;font-weight:700}
+
+/* ── CAN Card ───────────────────── */
+.can-card{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface);margin-bottom:.8rem}
+.can-header{display:flex;align-items:center;gap:.6rem;padding:.55rem .85rem;border-bottom:1px solid var(--border);background:var(--elevated)}
+.can-header .can-icon{font-size:.9rem}
+.can-header h3{font-size:.72rem;font-weight:800;letter-spacing:.02em}
+.can-header .can-badge{margin-left:auto;font-size:.58rem;padding:.12rem .4rem;border-radius:5px;font-weight:700}
+.can-section{padding:.6rem .85rem;border-bottom:1px solid var(--border)}
+.can-section:last-child{border-bottom:none}
+.can-section-title{font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:.4rem;display:flex;align-items:center;gap:.35rem}
+.can-section-title .dot{width:8px;height:8px;border-radius:50%}
+.can-c .dot{background:var(--red)}.can-a .dot{background:var(--amber)}.can-n .dot{background:var(--blue)}
+.can-item{font-size:.78rem;line-height:1.5;padding:.2rem 0;padding-left:.8rem;position:relative}
+.can-item::before{content:"";position:absolute;left:0;top:.55em;width:4px;height:4px;border-radius:50%;background:var(--muted)}
+
+/* ── 4-Axis Risk ────────────────── */
+.risk-quad{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.risk-cell{padding:.6rem;border-radius:8px;background:var(--elevated);border:1px solid var(--border)}
+.risk-cell-label{font-size:.62rem;color:var(--muted);font-weight:700;margin-bottom:.25rem;display:flex;align-items:center;gap:.3rem}
+.risk-cell-value{font-size:1.3rem;font-weight:900;margin-bottom:.15rem}
+.risk-cell-desc{font-size:.62rem;color:var(--muted);line-height:1.3}
+.risk-bar{height:4px;border-radius:2px;background:var(--border);margin-top:.3rem;overflow:hidden}
+.risk-bar-fill{height:100%;border-radius:2px;transition:width .4s ease}
+
+/* ── Risk Badge ─────────────────── */
+.risk-badge{display:inline-block;padding:.2rem .5rem;border-radius:5px;font-weight:900;font-size:.8rem;letter-spacing:.02em}
+.risk-badge.LOW{background:var(--green-dim);border:1px solid var(--green);color:var(--green)}
+.risk-badge.MEDIUM{background:var(--amber-dim);border:1px solid var(--amber);color:var(--amber)}
+.risk-badge.HIGH{background:var(--red-dim);border:1px solid var(--red);color:var(--red)}
+
+/* ── Commander Notes ────────────── */
+.cmd-notes{padding:.55rem .7rem;border-radius:6px;background:var(--elevated);border-left:3px solid var(--cyan);font-size:.78rem;line-height:1.45;margin-top:.6rem}
+
+/* ── Parse notes ────────────────── */
+.parse-notes{font-size:.74rem;line-height:1.5;padding-left:1rem}
+.parse-notes li{margin-bottom:.15rem}
+.parse-warn{color:var(--amber)}
+
+/* ── SOP Viewer ─────────────────── */
+.sop-viewer{max-height:65vh;overflow-y:auto;padding:.2rem}
+.sop-viewer::-webkit-scrollbar{width:6px}
+.sop-viewer::-webkit-scrollbar-track{background:var(--bg)}
+.sop-viewer::-webkit-scrollbar-thumb{background:var(--border-light);border-radius:3px}
+.sop-block{margin-bottom:.8rem;padding:.7rem .8rem;border-radius:8px;background:var(--elevated);border:1px solid var(--border)}
+.sop-block h4{font-size:.78rem;font-weight:800;color:var(--cyan);margin-bottom:.35rem}
+.sop-block p,.sop-block li{font-size:.74rem;line-height:1.55;color:var(--text)}
+.sop-block ul{padding-left:1.2rem;margin-top:.2rem}
+
+/* ── Progress Bar (bottom) ──────── */
+.progress-bar{display:flex;align-items:center;gap:0;padding:.5rem 1.2rem;border-top:1px solid var(--border);background:var(--sidebar)}
+.progress-step{flex:1;text-align:center;font-size:.6rem;color:var(--muted);padding:.25rem 0;position:relative}
+.progress-step::after{content:"";position:absolute;top:50%;right:0;width:100%;height:1px;background:var(--border)}
+.progress-step:last-child::after{display:none}
+.progress-step.done{color:var(--green)}
+.progress-step.active-step{color:var(--cyan);font-weight:700}
+.progress-step .step-dot{display:block;width:7px;height:7px;border-radius:50%;background:var(--border);margin:0 auto .2rem;position:relative;z-index:1}
+.progress-step.done .step-dot{background:var(--green)}
+.progress-step.active-step .step-dot{background:var(--cyan);box-shadow:0 0 6px rgba(34,211,238,.5)}
+
+/* ── Empty state ────────────────── */
+.empty-state{text-align:center;padding:3rem 1rem;color:var(--muted)}
+.empty-state .icon{font-size:1.8rem;margin-bottom:.4rem;opacity:.4}
+.empty-state p{font-size:.8rem}
+
+/* ── Driver bar chart ───────────── */
+.driver-bar{display:flex;align-items:center;gap:.4rem;margin-bottom:.35rem}
+.driver-label{font-size:.68rem;color:var(--muted);width:90px;text-align:right;flex-shrink:0}
+.driver-track{flex:1;height:14px;background:var(--border);border-radius:3px;overflow:hidden;position:relative}
+.driver-fill{height:100%;border-radius:3px;transition:width .4s}
+.driver-val{font-size:.62rem;color:var(--text);width:35px;flex-shrink:0;font-weight:700}
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ════ Sidebar ════ -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1>AI 기반 소방지휘보좌</h1>
+      <div class="sub">CAN Card System</div>
+      <p>Hybrid AI · ML + LLM + Rule</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-item active" onclick="switchPanel('analyze',this)">
+        <span class="icon">&#x1F525;</span> 신고 분석
+      </div>
+      <div class="nav-item" onclick="switchPanel('building',this)">
+        <span class="icon">&#x1F3E2;</span> 건물 위험도
+      </div>
+      <div class="nav-item" onclick="switchPanel('ml-risk',this)">
+        <span class="icon">&#x1F4CA;</span> ML 리스크 대시보드
+        <span class="nav-badge" style="border:1px solid var(--cyan);color:var(--cyan);background:var(--cyan-dim)">LIVE</span>
+      </div>
+      <div class="nav-item" onclick="switchPanel('sop-viewer',this)">
+        <span class="icon">&#x1F4D1;</span> SOP 문서 뷰어
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="status" id="ollama-status"><span class="dot off"></span> Ollama 확인 중...</div>
+      <div style="color:var(--muted);font-size:.56rem;opacity:.7">v2.0 · FastAPI + Ollama + XGBoost</div>
+    </div>
+  </aside>
+
+  <!-- ════ Main ════ -->
+  <div class="main">
+
+    <!-- Top bar -->
+    <div class="topbar">
+      <div class="topbar-title">대시보드</div>
+      <span class="topbar-badge badge-llm">LLM</span>
+      <span class="topbar-badge badge-ml">ML</span>
+      <span class="topbar-badge badge-api">API</span>
+      <span class="topbar-badge badge-sop">SOP</span>
+      <div class="topbar-clock" id="clock">--:--:--</div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+
+      <!-- ════════ Panel: 신고 분석 ════════ -->
+      <div class="panel active" id="panel-analyze">
+        <div class="card">
+          <div class="card-head"><h3>신고 내용 입력</h3></div>
+          <div class="card-body">
+            <div class="input-section">
+              <textarea id="input-text" placeholder="예: 아파트 1층 주차장에서 불이 났어요. 검은 연기가 위로 올라가고 있어요."></textarea>
+              <div class="input-actions">
+                <button class="btn btn-red" id="btn-analyze" onclick="analyze()">&#x1F525; 분석 실행</button>
+                <div class="examples">
+                  <span>예시:</span>
+                  <button class="btn btn-ghost" onclick="fillExample(0)">소규모 화재</button>
+                  <button class="btn btn-ghost" onclick="fillExample(1)">고층 건물</button>
+                  <button class="btn btn-ghost" onclick="fillExample(2)">위험 시설</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="loader" id="loader-analyze">
+          <div class="spinner"></div>
+          <span>NL 파싱 → ML 위험도 → SOP 판정 중...</span>
+        </div>
+
+        <div id="results-analyze" style="display:none">
+          <!-- CAN Card -->
+          <div class="can-card" id="can-card">
+            <div class="can-header">
+              <span class="can-icon">&#x1F4CB;</span>
+              <h3>CAN Card — Command Summary</h3>
+              <span class="can-badge" id="can-stage-badge" style="background:var(--red);color:#fff">-</span>
+              <span class="source-tag" id="sop-source" style="margin-left:.3rem">-</span>
+            </div>
+            <div class="can-section can-c">
+              <div class="can-section-title"><span class="dot"></span>CONDITIONS (상황)</div>
+              <div id="can-conditions"></div>
+            </div>
+            <div class="can-section can-a">
+              <div class="can-section-title"><span class="dot"></span>ACTIONS (조치)</div>
+              <div class="action-list" id="can-actions"></div>
+            </div>
+            <div class="can-section can-n">
+              <div class="can-section-title"><span class="dot"></span>NEEDS (소요)</div>
+              <div id="can-needs"></div>
+            </div>
+          </div>
+
+          <!-- Row: ML + Detail -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>ML 위험도</h3></div>
+              <div class="card-body">
+                <div class="stage-hero">
+                  <div class="stage-number" id="stage-num">-</div>
+                  <div class="stage-meta">
+                    <h2 id="stage-name">-</h2>
+                    <p id="stage-reason">-</p>
+                  </div>
+                </div>
+                <div class="gauge">
+                  <div class="gauge-bar"><div class="gauge-fill" id="gauge-fill"></div></div>
+                  <div class="gauge-labels"><span>0%</span><span>ML 위험 확률</span><span>100%</span></div>
+                </div>
+                <div class="sop-pills" id="sop-pills"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>입력 파싱 결과</h3><span class="badge source-tag" id="parse-source">-</span></div>
+              <div class="card-body">
+                <div class="detail-grid" id="parse-grid"></div>
+                <ul class="parse-notes" id="parse-notes" style="margin-top:.4rem"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="empty-analyze" class="empty-state">
+          <div class="icon">&#x1F4E1;</div>
+          <p>신고 내용을 입력하고 분석을 실행하세요</p>
+        </div>
+      </div>
+
+      <!-- ════════ Panel: 건물 위험도 ════════ -->
+      <div class="panel" id="panel-building">
+        <div class="card">
+          <div class="card-head"><h3>좌표 입력</h3></div>
+          <div class="card-body">
+            <div class="input-section">
+              <div class="input-row">
+                <div><label>위도</label><input type="text" id="input-lat" placeholder="37.5665"></div>
+                <div><label>경도</label><input type="text" id="input-lng" placeholder="126.9780"></div>
+              </div>
+              <div class="input-actions">
+                <button class="btn btn-primary" id="btn-building" onclick="analyzeBuilding()">&#x1F3E2; 건물 위험도 분석</button>
+                <div class="examples">
+                  <span>예시:</span>
+                  <button class="btn btn-ghost" onclick="fillCoord(37.5665,126.9780)">서울시청</button>
+                  <button class="btn btn-ghost" onclick="fillCoord(35.1796,129.0756)">부산시청</button>
+                  <button class="btn btn-ghost" onclick="fillCoord(36.3504,127.3845)">대전시청</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="loader" id="loader-building"><div class="spinner"></div><span>V-WORLD + 소방용수 조회 중...</span></div>
+        <div id="results-building" style="display:none">
+          <div class="card">
+            <div class="card-head"><h3>위험도 분석 결과</h3></div>
+            <div class="card-body">
+              <div class="stage-hero">
+                <div class="stage-number" id="bldg-score-box">-</div>
+                <div class="stage-meta">
+                  <h2 id="bldg-name">-</h2>
+                  <p><span class="risk-badge" id="bldg-risk-level">-</span></p>
+                </div>
+              </div>
+              <div class="gauge">
+                <div class="gauge-bar"><div class="gauge-fill" id="bldg-gauge-fill"></div></div>
+                <div class="gauge-labels"><span>0</span><span>위험 점수</span><span>100</span></div>
+              </div>
+              <div class="cmd-notes" id="bldg-notes">-</div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>건축물대장</h3></div>
+              <div class="card-body"><div class="detail-grid" id="bldg-info-grid"></div></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>소방용수시설</h3></div>
+              <div class="card-body"><div class="detail-grid" id="hydrant-info-grid"></div></div>
+            </div>
+          </div>
+        </div>
+        <div id="empty-building" class="empty-state"><div class="icon">&#x1F5FA;</div><p>좌표를 입력하고 건물 위험도를 조회하세요</p></div>
+      </div>
+
+      <!-- ════════ Panel: ML 리스크 대시보드 ════════ -->
+      <div class="panel" id="panel-ml-risk">
+        <div id="ml-empty" class="empty-state">
+          <div class="icon">&#x1F4CA;</div>
+          <p>신고 분석을 먼저 실행하면 ML 리스크 상세가 표시됩니다</p>
+        </div>
+        <div id="ml-dashboard" style="display:none">
+          <!-- 4-Axis Risk -->
+          <div class="card">
+            <div class="card-head">
+              <h3>4축 위험도 평가</h3>
+              <span class="badge" id="ml-overall-badge" style="background:var(--red);color:#fff;margin-left:auto">-</span>
+            </div>
+            <div class="card-body">
+              <div class="risk-quad" id="risk-quad"></div>
+            </div>
+          </div>
+          <!-- Top Drivers -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Top Driver Analysis (Why?)</h3></div>
+              <div class="card-body" id="driver-chart"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>판정 상세</h3></div>
+              <div class="card-body"><div class="detail-grid" id="ml-detail-grid"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ════════ Panel: SOP 문서 뷰어 ════════ -->
+      <div class="panel" id="panel-sop-viewer">
+        <div class="card">
+          <div class="card-head"><h3>재난현장 표준작전절차 (SOP) — 지휘통제절차 101-110</h3></div>
+          <div class="card-body">
+            <p style="font-size:.74rem;color:var(--muted);margin-bottom:.6rem">LLM이 SOP 판정 시 참조하는 문서 컨텍스트입니다. 소방청 재난현장 표준작전절차(SOP) PDF에서 추출된 내용입니다.</p>
+            <div class="sop-viewer" id="sop-viewer-content">
+              <div class="sop-block"><h4>로딩 중...</h4><p>SOP 컨텍스트를 불러오는 중입니다.</p></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>대응단계 발령 기준</h3></div>
+          <div class="card-body">
+            <div class="sop-viewer" id="sop-stages-content">
+              <div class="sop-block"><h4>로딩 중...</h4></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+
+    <!-- Bottom Progress -->
+    <div class="progress-bar" id="progress-bar" style="display:none">
+      <div class="progress-step done" id="ps-input"><span class="step-dot"></span>신고 입력</div>
+      <div class="progress-step" id="ps-parse"><span class="step-dot"></span>NL 파싱</div>
+      <div class="progress-step" id="ps-ml"><span class="step-dot"></span>ML 추론</div>
+      <div class="progress-step" id="ps-sop"><span class="step-dot"></span>SOP 판정</div>
+      <div class="progress-step" id="ps-done"><span class="step-dot"></span>완료</div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<script>
+/* ── Clock ─────────────────────── */
+function updateClock(){
+  const d=new Date();
+  document.getElementById('clock').textContent=
+    d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+}
+setInterval(updateClock,1000);updateClock();
+
+/* ── Health check ──────────────── */
+async function checkHealth(){
+  const el=document.getElementById('ollama-status');
+  try{
+    const r=await fetch('/health',{timeout:3000});
+    if(r.ok){el.innerHTML='<span class="dot"></span> Ollama 연결됨';}
+    else throw 0;
+  }catch{el.innerHTML='<span class="dot off"></span> 서버 연결 실패';}
+}
+checkHealth();
+
+/* ── Panel switch ──────────────── */
+function switchPanel(name,el){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  if(el) el.classList.add('active');
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  document.getElementById('progress-bar').style.display=
+    name==='analyze'&&document.getElementById('results-analyze').style.display!=='none'?'flex':'none';
+}
+
+/* ── Examples ──────────────────── */
+const EXAMPLES=[
+  "여보세요? 작은 상가 1층에서 연기가 나고 있어요. 사람은 다 대피했습니다.",
+  "아파트 20층에서 화재입니다! 강풍이 불고 연기가 엄청 많아요. 5명이 아직 안에 있어요.",
+  "공장 화학물질 저장소에서 폭발음과 함께 불이 났습니다. 야간이고 바람이 강합니다."
+];
+function fillExample(i){document.getElementById('input-text').value=EXAMPLES[i];}
+
+/* ── Progress ──────────────────── */
+function setProgress(step){
+  const bar=document.getElementById('progress-bar');
+  bar.style.display='flex';
+  const steps=['ps-input','ps-parse','ps-ml','ps-sop','ps-done'];
+  const idx=steps.indexOf(step);
+  steps.forEach((s,i)=>{
+    const el=document.getElementById(s);
+    el.className='progress-step'+(i<idx?' done':'')+(i===idx?' active-step':'');
+  });
+}
+
+/* ── Global last result for ML dashboard ── */
+let lastAnalyzeResult = null;
+
+/* ── Analyze ──────────────────── */
+async function analyze(){
+  const text=document.getElementById('input-text').value.trim();
+  if(!text)return;
+  const btn=document.getElementById('btn-analyze');
+  const loader=document.getElementById('loader-analyze');
+  const results=document.getElementById('results-analyze');
+  const empty=document.getElementById('empty-analyze');
+  btn.disabled=true;
+  loader.classList.add('active');
+  results.style.display='none';
+  empty.style.display='none';
+  setProgress('ps-parse');
+
+  try{
+    setTimeout(()=>setProgress('ps-ml'),1500);
+    setTimeout(()=>setProgress('ps-sop'),3000);
+    const res=await fetch('/api/analyze',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({user_input:text})
+    });
+    const data=await res.json();
+    if(data.error)throw new Error(data.error);
+    setProgress('ps-done');
+    lastAnalyzeResult = data;
+    renderAnalyze(data);
+    renderMLDashboard(data);
+    results.style.display='block';
+  }catch(e){
+    alert('분석 실패: '+e.message);
+    empty.style.display='block';
+  }finally{
+    btn.disabled=false;
+    loader.classList.remove('active');
+  }
+}
+
+function renderAnalyze(d){
+  const sop=d.sop||{},ml=d.ml||{},parsing=d.parsing||{};
+  const can=d.can_card||{};
+  const stage=can.stage||0,risk=ml.risk_probability||0;
+
+  // CAN Card — 백엔드에서 내려준 구조 그대로 렌더링
+  const badge=document.getElementById('can-stage-badge');
+  if(stage>0){
+    badge.textContent=can.stage_label||stage+'단계';
+    badge.style.background=can.stage_color||'var(--red)';
+  }else{
+    badge.textContent='판정 실패';badge.style.background='var(--muted)';
+  }
+
+  // SOP source
+  const srcEl=document.getElementById('sop-source');
+  const sopSrc=can.source||'';
+  if(sopSrc==='llm_sop'){srcEl.textContent='LLM';srcEl.className='source-tag llm';}
+  else if(sopSrc==='llm_failed'){srcEl.textContent='FAIL';srcEl.className='source-tag fail';}
+  else{srcEl.textContent='RULE';srcEl.className='source-tag rule';}
+
+  // CAN Conditions (from backend)
+  const conds=can.conditions||[];
+  document.getElementById('can-conditions').innerHTML=conds.map(c=>
+    '<div class="can-item">['+c.tag+'] '+c.text+'</div>').join('');
+
+  // CAN Actions (from backend)
+  const actions=can.actions||[];
+  document.getElementById('can-actions').innerHTML=actions.map((a,i)=>
+    '<div class="action-chip"><span class="chip-num cn'+(i+1)+'">'+(i+1)+'</span>'+a+'</div>').join('');
+
+  // CAN Needs (from backend)
+  const needs=can.needs||[];
+  document.getElementById('can-needs').innerHTML=needs.map(n=>
+    '<div class="can-item"><strong>'+n.label+':</strong> '+n.value+'</div>').join('');
+
+  // Stage Hero
+  const numEl=document.getElementById('stage-num');
+  numEl.textContent=stage||'?';
+  numEl.className='stage-number s'+(stage||1);
+  document.getElementById('stage-name').textContent=can.stage_label||(sop.stage_kr||'판정 실패');
+  document.getElementById('stage-reason').textContent=sop.reason||sop.error_message||'';
+
+  // Gauge
+  const pct=Math.round(risk*100);
+  const fill=document.getElementById('gauge-fill');
+  fill.style.width=pct+'%';
+  fill.style.background=pct>=70?'linear-gradient(90deg,#f97316,#ef4444)':
+    pct>=50?'linear-gradient(90deg,#f59e0b,#f97316)':'linear-gradient(90deg,#22c55e,#22d3ee)';
+
+  // SOP pills
+  const refs=sop.sop_references||sop.sop_reference||[];
+  document.getElementById('sop-pills').innerHTML=(Array.isArray(refs)?refs:[]).map(r=>'<span class="sop-pill">'+r+'</span>').join('');
+
+  // Parse source
+  const pSrc=document.getElementById('parse-source');
+  const isLLM=parsing.source==='local_llm';
+  pSrc.textContent=isLLM?'LLM':'RULE';
+  pSrc.className='badge source-tag '+(isLLM?'llm':'rule');
+
+  // Parse grid — 백엔드 incident_labels 사용, 없으면 fallback
+  const labels=parsing.incident_labels||{};
+  const inc=parsing.incident_data||{};
+  if(Object.keys(labels).length){
+    document.getElementById('parse-grid').innerHTML=Object.entries(labels).map(([k,v])=>
+      '<dl class="detail-item"><dt>'+v.label+'</dt><dd>'+v.value+(v.unit?' '+v.unit:'')+'</dd></dl>').join('');
+  }else{
+    const LABELS={BLDG_STRCTR_NM:'건물 구조',GRND_NOFL:'지상 층수',BLDG_GFA:'연면적(m²)',
+      HR_UNIT_WSPD_INFO:'풍속',HR_UNIT_HUM:'습도(%)',FIRE_MONTH:'발생 월',FIRE_HOUR:'발생 시',DOW_NM:'요일'};
+    document.getElementById('parse-grid').innerHTML=Object.entries(inc).map(([k,v])=>
+      '<dl class="detail-item"><dt>'+(LABELS[k]||k)+'</dt><dd>'+v+'</dd></dl>').join('');
+  }
+
+  document.getElementById('parse-notes').innerHTML=[
+    ...(parsing.notes||[]).map(n=>'<li>'+n+'</li>'),
+    ...(parsing.warnings||[]).map(w=>'<li class="parse-warn">'+w+'</li>'),
+  ].join('');
+}
+
+/* ── ML Risk Dashboard ─────────── */
+function renderMLDashboard(d){
+  const ml=d.ml||{},sop=d.sop||{};
+  const risk=ml.risk_probability||0;
+  const fourAxis=ml.four_axis||{};
+  const topDrivers=ml.top_drivers||[];
+  const ood=ml.ood||{};
+
+  document.getElementById('ml-empty').style.display='none';
+  document.getElementById('ml-dashboard').style.display='block';
+
+  // 4-Axis Risk (from backend — each has {score, label, level})
+  const axisIcons={life_risk:'&#x1F6A8;',spread_risk:'&#x1F525;',collapse_risk:'&#x1F3D7;',secondary_risk:'&#x26A0;'};
+  const axisColors={life_risk:'var(--red)',spread_risk:'#f97316',collapse_risk:'var(--amber)',secondary_risk:'var(--blue)'};
+  const axisKeys=['life_risk','spread_risk','collapse_risk','secondary_risk'];
+
+  document.getElementById('risk-quad').innerHTML=axisKeys.map(k=>{
+    const a=fourAxis[k]||{score:0,label:k,level:'양호'};
+    const icon=axisIcons[k]||'';
+    const color=axisColors[k]||'var(--muted)';
+    return `<div class="risk-cell">
+      <div class="risk-cell-label">${icon} ${a.label}</div>
+      <div class="risk-cell-value" style="color:${color}">${a.score}</div>
+      <div class="risk-cell-desc">${a.level}</div>
+      <div class="risk-bar"><div class="risk-bar-fill" style="width:${a.score}%;background:${color}"></div></div>
+    </div>`;
+  }).join('');
+
+  const overallBadge=document.getElementById('ml-overall-badge');
+  overallBadge.textContent=risk>=0.7?'HIGH':risk>=0.5?'MEDIUM':'LOW';
+  overallBadge.style.background=risk>=0.7?'var(--red)':risk>=0.5?'var(--amber)':'var(--green)';
+
+  // Top Drivers (from backend XGBoost feature importance)
+  const driverColors=['var(--red)','var(--red)','#f97316','#f97316','var(--amber)'];
+  const maxImp=Math.max(...topDrivers.map(d=>d.importance),0.001);
+  document.getElementById('driver-chart').innerHTML=topDrivers.map((dr,i)=>{
+    const w=Math.round(dr.importance/maxImp*100);
+    return `<div class="driver-bar">
+      <div class="driver-label">${dr.feature_kr}</div>
+      <div class="driver-track"><div class="driver-fill" style="width:${w}%;background:${driverColors[i]||'var(--amber)'}"></div></div>
+      <div class="driver-val">${(dr.importance*100).toFixed(1)}%</div>
+    </div>`;
+  }).join('');
+
+  // OOD Warning
+  let oodHtml='';
+  if(ood.is_ood){
+    oodHtml='<dl class="detail-item" style="border-color:var(--amber);background:var(--amber-dim)"><dt style="color:var(--amber)">OOD 경고</dt><dd style="color:var(--amber);font-size:.72rem">'+ood.warnings.join('<br>')+'</dd></dl>';
+  }
+
+  // Detail grid
+  const confLabel=sop.confidence==='high'?'<span style="color:var(--green)">HIGH</span>':
+    sop.confidence==='low'?'<span style="color:var(--red)">LOW</span>':'<span style="color:var(--amber)">MEDIUM</span>';
+  const guardrailLabel=sop.guardrail_corrected?'<span style="color:var(--amber)">보정됨</span>':'<span style="color:var(--green)">정상</span>';
+
+  document.getElementById('ml-detail-grid').innerHTML=oodHtml+[
+    ['ML 위험도',(risk*100).toFixed(1)+'%'],
+    ['위험 레이블',ml.risk_label?'<span style="color:var(--red)">고위험</span>':'<span style="color:var(--green)">저위험</span>'],
+    ['ML 신뢰도',ood.is_ood?'<span style="color:var(--amber)">낮음 (OOD)</span>':'<span style="color:var(--green)">높음</span>'],
+    ['SOP 대응단계',(sop.response_stage||'-')+'단계'],
+    ['LLM 신뢰도',confLabel],
+    ['정합성 검사',guardrailLabel],
+    ['SOP 출처',sop.source||'-'],
+    ['지휘 수준',sop.command_level||'-'],
+    ['필요 자원',sop.resources||'-'],
+    ['SOP 참조',(sop.sop_references||sop.sop_reference||[]).join(', ')||'-'],
+    ['소요 시간',d.elapsed_ms+'ms'],
+  ].map(([k,v])=>'<dl class="detail-item"><dt>'+k+'</dt><dd>'+v+'</dd></dl>').join('');
+}
+
+document.getElementById('input-text').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();analyze();}
+});
+
+/* ── Building Risk ────────────── */
+function fillCoord(lat,lng){
+  document.getElementById('input-lat').value=lat;
+  document.getElementById('input-lng').value=lng;
+}
+
+async function analyzeBuilding(){
+  const lat=parseFloat(document.getElementById('input-lat').value);
+  const lng=parseFloat(document.getElementById('input-lng').value);
+  if(isNaN(lat)||isNaN(lng)){alert('위도/경도를 입력하세요');return;}
+  const btn=document.getElementById('btn-building');
+  const loader=document.getElementById('loader-building');
+  const results=document.getElementById('results-building');
+  const empty=document.getElementById('empty-building');
+  btn.disabled=true;
+  loader.classList.add('active');
+  results.style.display='none';
+  empty.style.display='none';
+  try{
+    const res=await fetch('/api/building-risk',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({lat,lng})
+    });
+    const data=await res.json();
+    renderBuilding(data);
+    results.style.display='block';
+  }catch(e){
+    alert('조회 실패: '+e.message);
+    empty.style.display='block';
+  }finally{
+    btn.disabled=false;
+    loader.classList.remove('active');
+  }
+}
+
+function renderBuilding(d){
+  const b=d.building||{},score=d.risk_score||0,level=d.risk_level||'LOW',hydrant=d.nearest_hydrant;
+
+  const box=document.getElementById('bldg-score-box');
+  box.textContent=score;
+  box.className='stage-number '+(score>60?'s4':score>=30?'s3':'s1');
+
+  document.getElementById('bldg-name').textContent=b.name||'건물 정보';
+  const badge=document.getElementById('bldg-risk-level');
+  badge.textContent=level;badge.className='risk-badge '+level;
+
+  const fill=document.getElementById('bldg-gauge-fill');
+  fill.style.width=score+'%';
+  fill.style.background=score>60?'linear-gradient(90deg,#f97316,#ef4444)':
+    score>=30?'linear-gradient(90deg,#f59e0b,#f97316)':'linear-gradient(90deg,#22c55e,#22d3ee)';
+
+  document.getElementById('bldg-notes').textContent=d.commander_notes||'-';
+
+  document.getElementById('bldg-info-grid').innerHTML=[
+    ['건물명',b.name||'-'],
+    ['지상 층수',(b.floors_above||0)+'층'],
+    ['지하 층수',(b.floors_below||0)+'층'],
+    ['높이',(b.height_m||0)+'m'],
+    ['건축면적',(b.area_m2||0).toLocaleString()+'m&sup2;'],
+    ['연면적',(b.total_area_m2||0).toLocaleString()+'m&sup2;'],
+    ['용도코드',b.purpose_code||'-'],
+    ['위반건축물',b.is_violation?'<span style="color:var(--red)">Y</span>':'N'],
+  ].map(([k,v])=>'<dl class="detail-item"><dt>'+k+'</dt><dd>'+v+'</dd></dl>').join('');
+
+  const hGrid=document.getElementById('hydrant-info-grid');
+  if(hydrant){
+    hGrid.innerHTML=[
+      ['거리',hydrant.distance_m+'m'],
+      ['수압',hydrant.water_pressure||'-'],
+      ['시설유형',hydrant.facility_type||'-'],
+      ['관할센터',hydrant.center_name||'-'],
+    ].map(([k,v])=>'<dl class="detail-item"><dt>'+k+'</dt><dd>'+v+'</dd></dl>').join('');
+  }else{
+    hGrid.innerHTML='<p style="color:var(--amber);font-size:.78rem">반경 500m 내 소화전 정보 없음</p>';
+  }
+}
+
+/* ── SOP Viewer (load on init) ─── */
+async function loadSOPContext(){
+  try{
+    const res=await fetch('/api/sop-context');
+    const data=await res.json();
+
+    // SOP Context
+    const viewer=document.getElementById('sop-viewer-content');
+    if(data.sop_context){
+      const sections=data.sop_context.split(/(?=\[SOP \d{3}\])/);
+      viewer.innerHTML=sections.filter(s=>s.trim()).map(s=>{
+        const lines=s.trim().split('\n');
+        const title=lines[0]||'';
+        const body=lines.slice(1).join('<br>');
+        return `<div class="sop-block"><h4>${title}</h4><p>${body}</p></div>`;
+      }).join('');
+    }
+
+    // Stage Guide
+    const stagesEl=document.getElementById('sop-stages-content');
+    if(data.response_stage_guide){
+      const stages=data.response_stage_guide.split(/(?=\d단계)/);
+      stagesEl.innerHTML=stages.filter(s=>s.trim()).map(s=>{
+        const lines=s.trim().split('\n');
+        const title=lines[0]||'';
+        const body=lines.slice(1).join('<br>');
+        return `<div class="sop-block"><h4>${title}</h4><p>${body}</p></div>`;
+      }).join('');
+    }
+  }catch{
+    document.getElementById('sop-viewer-content').innerHTML=
+      '<div class="sop-block"><h4>SOP 컨텍스트 로드 실패</h4><p>서버가 실행 중인지 확인하세요.</p></div>';
+  }
+}
+loadSOPContext();
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# 별도 git repo
+ai_fire_command_and_control/
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# 대용량 데이터 파일
+*.csv
+data/전국 화재 현황/
+
+# 모델 바이너리
+models/*.pkl
+
+# 환경 설정
+config/.env
+.env
+
+# OS
+.DS_Store
+
+# Claude
+.claude/
+
+# PDF 문서
+*.pdf
