@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* OpenLayers map */
+.ol-map {
+  width: 100%;
+  height: 100%;
+}
+
+.ol-viewport {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1a2332;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #4a5568;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #718096;
+}
+
+/* Tab button base */
+.tab-btn {
+  @apply px-4 py-2 text-sm font-medium text-gray-300 border-b-2 border-transparent
+         hover:text-white hover:border-yellow-400 transition-all duration-200;
+}
+
+.tab-btn.active {
+  @apply text-yellow-400 border-yellow-400;
+}
+
+/* Sidebar item button */
+.sidebar-item-btn {
+  @apply flex flex-col items-center justify-center gap-1 p-2 rounded
+         bg-gray-700 hover:bg-gray-600 text-white text-xs cursor-pointer
+         transition-colors duration-150;
+}
+
+/* AI sub-tab */
+.ai-subtab {
+  @apply px-3 py-1.5 text-xs font-medium rounded-t cursor-pointer transition-colors duration-150;
+}
+
+/* Spinner animation */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spinner {
+  animation: spin 1.5s linear infinite;
+}
+
+/* Hourglass animation */
+@keyframes hourglassSpin {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.hourglass-spin {
+  animation: hourglassSpin 2s ease-in-out infinite;
+  display: inline-block;
+}
+
+/* Video grid */
+.video-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+}
+
+/* Pulse animation for live badge */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.pulse {
+  animation: pulse 2s ease-in-out infinite;
+}

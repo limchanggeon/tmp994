@@ -99,7 +99,7 @@ class NaturalLanguageIncidentParser:
 구조:
 {
   "location_description": "장소 설명",
-  "address": "주소 (도로명 또는 지번). 신고 내용에서 추출 가능한 주소를 최대한 구체적으로 (예: '서울시 강남구 삼성동', '판교로 242'). 없으면 null",
+  "address": "신고 텍스트에서 언급된 장소명 또는 주소를 원문 그대로 추출. 추측하거나 새로 생성 금지. 없으면 null. (예: '수원역', '강남구청', '판교로 242')",
   "fire_detected": true/false,
   "fire_scale": "small/medium/large/unknown",
   "person_count": 정수 또는 null,
@@ -139,12 +139,19 @@ JSON만 반환하세요."""
         llm_response = self._call_local_llm(system_prompt, user_message)
         if llm_response:
             try:
+                # thinking model의 <thought>...</thought> 태그 제거
+                import re as _re
+                text = _re.sub(r"<thought>.*?</thought>", "", llm_response, flags=_re.DOTALL).strip()
                 # JSON 블록 추출 (마크다운 코드블록 대응)
-                text = llm_response.strip()
                 if "```" in text:
                     text = text.split("```")[1]
                     if text.startswith("json"):
                         text = text[4:]
+                # 중괄호 기준으로 JSON 블록만 추출
+                start = text.find("{")
+                end = text.rfind("}") + 1
+                if start != -1 and end > start:
+                    text = text[start:end]
                 parsed = json.loads(text.strip())
                 incident_data = self._convert_to_incident_format(parsed)
                 warnings = parsed.get("warnings", [])
@@ -183,10 +190,10 @@ JSON만 반환하세요."""
                 building_structure = val
                 break
 
-        # 풍속
-        wind_map = {"calm": "1~3 m/s", "light": "3~5 m/s",
-                     "strong": "9~12 m/s", "unknown": "5~7 m/s"}
-        wind = wind_map.get(parsed.get("wind_condition", "unknown"), "5~7 m/s")
+        # 풍속 — 학습 데이터 카테고리: 0~4 m/s / 5~8 m/s / 9~12 m/s / 13~17 m/s / 18 m/s 이상
+        wind_map = {"calm": "0~4 m/s", "light": "5~8 m/s",
+                     "strong": "9~12 m/s", "unknown": "5~8 m/s"}
+        wind = wind_map.get(parsed.get("wind_condition", "unknown"), "5~8 m/s")
 
         # 건물 유형별 기본값
         building_type = parsed.get("building_type", "unknown")
@@ -284,7 +291,7 @@ JSON만 반환하세요."""
             "UDGD_NOFL": 0,
             "BLDG_GFA": 1000,
             "BTTM_AREA": 300,
-            "HR_UNIT_WSPD_INFO": "5~7 m/s",
+            "HR_UNIT_WSPD_INFO": "5~8 m/s",
             "HR_UNIT_HUM": 50,
             "HR_UNIT_ARTMP": 15,
             "FIRE_MONTH": now.month,
@@ -341,7 +348,7 @@ JSON만 반환하세요."""
 
         # 강풍
         if "강풍" in text or "바람" in text:
-            incident_data["HR_UNIT_WSPD_INFO"] = "9~12 m/s"
+            incident_data["HR_UNIT_WSPD_INFO"] = "13~17 m/s"
             notes.append("강풍 감지")
 
         # 야간

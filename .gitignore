@@ -10,6 +10,7 @@ __pycache__/
 # 대용량 데이터 파일
 *.csv
 data/전국 화재 현황/
+data/app.db
 
 # 모델 바이너리
 models/*.pkl
@@ -20,9 +21,18 @@ config/.env
 
 # OS
 .DS_Store
+._*
 
 # Claude
 .claude/
 
 # PDF 문서
 *.pdf
+
+# Node / 빌드
+node_modules/
+dist/
+
+# 업로드 폴더
+server/data/uploads/
+STT/data/train_result/

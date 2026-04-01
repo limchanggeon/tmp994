@@ -5,7 +5,7 @@ import requests
 
 
 _ENDPOINT = "https://api.vworld.kr/ned/wfs/getBldgisSpceWFS"
-_BBOX_OFFSET = 0.005
+_BBOX_OFFSET = 0.01
 
 
 def search_buildings(lat: float, lng: float) -> list[dict]:
@@ -26,7 +26,7 @@ def search_buildings(lat: float, lng: float) -> list[dict]:
                 "bbox": bbox,
                 "srsName": "EPSG:4326",
                 "output": "application/json",
-                "maxFeatures": "50",
+                "maxFeatures": "100",
             },
             timeout=10,
         )

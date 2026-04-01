@@ -25,7 +25,7 @@ def get_current_weather(lat: float, lng: float) -> dict | None:
         }
         또는 None
     """
-    key = os.getenv("KMA_AUTH_KEY", "")
+    key = os.getenv("WEATHER_API_KEY", "") or os.getenv("KMA_AUTH_KEY", "")
     if not key:
         return None
 
@@ -94,21 +94,20 @@ def get_current_weather(lat: float, lng: float) -> dict | None:
 
 
 def wind_speed_to_bucket(speed: float) -> str:
-    """풍속(m/s)을 ML 모델의 풍속 범주로 변환."""
-    if speed < 1:
-        return "1 m/s 미만"
-    elif speed < 3:
-        return "1~3 m/s"
-    elif speed < 5:
-        return "3~5 m/s"
-    elif speed < 7:
-        return "5~7 m/s"
-    elif speed < 9:
-        return "7~9 m/s"
-    elif speed < 12:
+    """풍속(m/s)을 ML 학습 데이터 풍속 범주로 변환.
+
+    학습 데이터 카테고리: 0~4 m/s / 5~8 m/s / 9~12 m/s / 13~17 m/s / 18 m/s 이상
+    """
+    if speed < 4.5:
+        return "0~4 m/s"
+    elif speed < 8.5:
+        return "5~8 m/s"
+    elif speed < 12.5:
         return "9~12 m/s"
+    elif speed < 17.5:
+        return "13~17 m/s"
     else:
-        return "12 m/s 이상"
+        return "18 m/s 이상"
 
 
 def _latlon_to_grid(lat: float, lng: float) -> tuple[int, int]:

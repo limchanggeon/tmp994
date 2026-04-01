@@ -1,5 +1,7 @@
 """건물 위험도 분석 서비스 — V-WORLD 건물 + 소방용수시설 통합"""
 
+import math
+
 from api.vworld import search_buildings
 from api.firewater import search_hydrants, haversine
 
@@ -72,10 +74,22 @@ def _risk_level(score: int) -> str:
 # ── 가장 가까운 건물 선택 ────────────────────────────────────
 
 def _pick_nearest(buildings: list[dict], lat: float, lng: float) -> dict:
-    """건물 목록에서 입력 좌표에 가장 가까운 유효한 건물 반환."""
-    best, best_dist = None, float("inf")
+    """건물 목록에서 입력 좌표에 가장 가까운 의미 있는 건물 반환.
+
+    지오코딩 좌표는 해당 건물 위에 찍히므로 기본은 '가장 가까운 건물'이 정답.
+    단, 경비실·출입문·담장 등 1층+연면적 200m² 미만 소형 부속 구조물은 건너뛴다.
+    건너뛴 후 남은 후보가 없으면 소형 건물을 포함해 가장 가까운 것을 반환한다.
+    """
+
+    def _is_trivial(b: dict) -> bool:
+        """경비실·부속동처럼 너무 작은 구조물인지 판단."""
+        floors = b.get("ground_floor_co", 0)
+        area = b.get("totar", 0) or b.get("ar", 0)
+        return floors <= 1 and area < 200
+
+    scored: list[tuple[dict, float]] = []
     for b in buildings:
-        # 층수·높이·면적 모두 0인 빈 데이터 건물 제외
+        # 층수·높이·면적 모두 0인 완전 빈 데이터 제외
         if b.get("ground_floor_co", 0) == 0 and b.get("hg", 0) == 0 and b.get("totar", 0) == 0:
             continue
         coords = b.get("coordinates")
@@ -85,10 +99,20 @@ def _pick_nearest(buildings: list[dict], lat: float, lng: float) -> dict:
         if clat == 0 and clng == 0:
             continue
         d = haversine(lat, lng, clat, clng)
-        if d < best_dist:
-            best, best_dist = b, d
-    # 유효한 건물이 없으면 원래 첫 번째 건물이라도 반환
-    return best if best else buildings[0]
+        scored.append((b, d))
+
+    if not scored:
+        return buildings[0]
+
+    scored.sort(key=lambda x: x[1])  # 거리 오름차순
+
+    # 소형 부속 구조물을 건너뛰고 가장 가까운 본 건물 선택
+    for b, _ in scored:
+        if not _is_trivial(b):
+            return b
+
+    # 모두 소형이면 그냥 가장 가까운 것 반환
+    return scored[0][0]
 
 
 def _centroid(coords) -> tuple[float, float]:

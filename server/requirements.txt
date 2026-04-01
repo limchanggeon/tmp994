@@ -1,0 +1,9 @@
+fastapi>=0.104
+uvicorn>=0.24
+pydantic>=2.4
+python-multipart>=0.0.6
+openai-whisper
+librosa>=0.10
+numpy>=1.26
+httpx>=0.24
+python-dotenv>=1.0

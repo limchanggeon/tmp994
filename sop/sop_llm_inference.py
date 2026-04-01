@@ -3,9 +3,14 @@ import json
 import os
 import pickle
 import re
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+# Windows cp949 콘솔에서 한글/특수문자 깨짐 방지
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 import pandas as pd
 from sop_rules_extended import (
@@ -25,7 +30,7 @@ def load_env_file():
         env_path = Path(__file__).resolve().parent.parent / ".env"
     
     if env_path.exists():
-        with open(env_path) as f:
+        with open(env_path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if line and not line.startswith("#") and "=" in line:
@@ -69,9 +74,13 @@ DERIVED_COLS = [
 FEATURES = CAT_COLS + NUM_COLS + BIN_COLS + DERIVED_COLS
 
 HIGH_COMBUSTIBLE_STRUCTURES = {"목조", "샌드위치패널조", "컨테이너조"}
-HIGH_WIND_BUCKETS = {"9~12 m/s", "12 m/s 이상"}
+HIGH_WIND_BUCKETS = {"9~12 m/s", "13~17 m/s", "18 m/s 이상"}
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+# 모듈 레벨 캐시 — 최초 1회만 로딩
+_cached_model = None
+_cached_label_encoders = None
 
 
 def load_artifacts(model_path: str, encoder_path: str):
@@ -80,6 +89,18 @@ def load_artifacts(model_path: str, encoder_path: str):
     with open(encoder_path, "rb") as f:
         label_encoders = pickle.load(f)
     return model, label_encoders
+
+
+def _get_artifacts():
+    """모델·인코더를 캐시에서 반환. 최초 호출 시에만 디스크에서 로딩."""
+    global _cached_model, _cached_label_encoders
+    if _cached_model is not None:
+        return _cached_model, _cached_label_encoders
+    model_path = os.getenv("MODEL_PATH", str(PROJECT_DIR / "models" / "xgboost_fire_model.pkl"))
+    encoder_path = os.getenv("ENCODER_PATH", str(PROJECT_DIR / "models" / "label_encoders.pkl"))
+    _cached_model, _cached_label_encoders = load_artifacts(model_path, encoder_path)
+    print(f"[Inference] 모델·인코더 로딩 완료 ({model_path})")
+    return _cached_model, _cached_label_encoders
 
 
 def ensure_feature_frame(incident: dict, label_encoders: dict) -> pd.DataFrame:
@@ -148,8 +169,8 @@ def ensure_feature_frame(incident: dict, label_encoders: dict) -> pd.DataFrame:
     incident["VERY_LOW_HUMIDITY"] = 1 if humidity < 20 else 0
 
     wind_speed = incident.get("HR_UNIT_WSPD_INFO", "미상")
-    strong_winds = {"9~12 m/s", "12 m/s 이상", "18 m/s 이상"}
-    extreme_winds = {"12 m/s 이상", "18 m/s 이상"}
+    strong_winds = {"9~12 m/s", "13~17 m/s", "18 m/s 이상"}
+    extreme_winds = {"13~17 m/s", "18 m/s 이상"}
     incident["STRONG_WIND"] = 1 if str(wind_speed) in strong_winds else 0
     incident["EXTREME_WIND"] = 1 if str(wind_speed) in extreme_winds else 0
 
@@ -357,7 +378,7 @@ def _call_ollama_for_sop(system_prompt: str, user_message: str) -> dict:
         ],
         "stream": False,
         "think": False,
-        "options": {"temperature": 0.2, "num_predict": 300, "num_ctx": 4096},
+        "options": {"temperature": 0.2, "num_predict": 8192, "num_ctx": 8192},
     }
 
     try:
@@ -383,6 +404,8 @@ def _call_ollama_for_sop(system_prompt: str, user_message: str) -> dict:
 
 def _parse_llm_json(text: str) -> dict:
     """LLM 응답에서 JSON을 추출."""
+    # thinking 모델의 <thought>...</thought> 블록 제거 (exaone-deep 등)
+    text = re.sub(r"<thought>.*?</thought>", "", text, flags=re.DOTALL).strip()
     # ```json ... ``` 블록 추출
     m = re.search(r"```json\s*(.*?)\s*```", text, re.DOTALL)
     if m:
@@ -442,7 +465,7 @@ def call_ollama_sop(
         actions = llm_result.get("required_actions", [])
         if not isinstance(actions, list):
             actions = []
-        actions = [str(a).strip()[:50] for a in actions if str(a).strip()][:3]
+        actions = [str(a).strip()[:100] for a in actions if str(a).strip()][:5]
 
         parsed = {
             "response_stage": stage,
@@ -511,7 +534,7 @@ def sanitize_stage_output(obj: dict, risk_prob: float, incident: dict) -> dict:
     actions = obj.get("required_actions", [])
     if not isinstance(actions, list):
         actions = []
-    actions = [str(x).strip()[:30] for x in actions if str(x).strip()][:3]
+    actions = [str(x).strip()[:100] for x in actions if str(x).strip()][:5]
     if not actions:
         actions = [
             stage_meta["resources"].split("+")[0],  # 주요 자원
@@ -698,14 +721,10 @@ def _detect_ood(incident: dict) -> dict:
 
 def run_inference(incident: dict) -> dict:
     """신고 → ML (위험도 + 4축 + Top Driver + OOD) → LLM (SOP 판정)"""
-    load_env_file()
-
     # 원본 보존 — ensure_feature_frame이 in-place로 label encoding하므로
     original_incident = {k: v for k, v in incident.items()}
 
-    model_path = os.getenv("MODEL_PATH", str(PROJECT_DIR / "models" / "xgboost_fire_model.pkl"))
-    encoder_path = os.getenv("ENCODER_PATH", str(PROJECT_DIR / "models" / "label_encoders.pkl"))
-    model, label_encoders = load_artifacts(model_path, encoder_path)
+    model, label_encoders = _get_artifacts()
 
     feature_df = ensure_feature_frame(incident, label_encoders)
     risk_prob = float(model.predict_proba(feature_df)[0][1])
